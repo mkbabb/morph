@@ -1,0 +1,81 @@
+# ci — PR + push gate for the morph workspace (morph-core + morph-wasm).
+#
+# Net-new for this repo (nothing was ported from csp-solver's CI, which had no
+# wasm-pack test / size budget / bench gate). Two jobs:
+#
+#   rust  — fmt / clippy / build / test (31 morph-core tests) + a bench
+#           compile-check so the criterion harnesses can't rot.
+#   wasm  — wasm-pack build (--target web, the shape @mkbabb/morph consumers
+#           import) + the R1 npm-identity tripwire (jq) + wasm-pack test --node
+#           (the two real #[wasm_bindgen_test]s) + a twiggy size budget against a
+#           committed baseline (>10% growth fails).
+#
+# morph-core resolves csp-solver from crates.io (no path dep) — CI builds against
+# the published 0.2.x engine exactly as an external consumer would.
+
+name: ci
+
+on:
+    pull_request:
+        branches: [main, master]
+    push:
+        branches: [main, master]
+
+jobs:
+    rust:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install Rust nightly toolchain
+              uses: dtolnay/rust-toolchain@nightly
+              with:
+                  components: rustfmt, clippy
+            - name: Cache cargo registry + target
+              uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.cargo/registry
+                      ~/.cargo/git
+                      target
+                  key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+            - name: fmt
+              run: cargo fmt --all --check
+            - name: clippy
+              run: cargo clippy --workspace --all-targets -- -D warnings
+            - name: build
+              run: cargo build --workspace
+            - name: test
+              run: cargo test --workspace
+            - name: bench compile-check
+              run: cargo bench --workspace --no-run
+
+    wasm:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install Rust nightly toolchain
+              uses: dtolnay/rust-toolchain@nightly
+            - name: Install wasm-pack
+              run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+            - name: wasm-pack build (morph → @mkbabb/morph, --target web)
+              run: wasm-pack build morph-wasm --target web --release --scope mkbabb
+            - name: R1 tripwire — emitted npm package name must be @mkbabb/morph
+              run: jq -e '.name == "@mkbabb/morph"' morph-wasm/pkg/package.json
+            - name: wasm-pack test (--node)
+              run: wasm-pack test --node morph-wasm
+            - name: Install twiggy
+              run: cargo install twiggy --locked
+            - name: twiggy top (size breakdown, informational)
+              run: twiggy top -n 25 morph-wasm/pkg/morph_bg.wasm
+            - name: size budget — fail if morph_bg.wasm exceeds baseline by >10%
+              run: |
+                  BASELINE=$(cat morph-wasm/.wasm-size-baseline)
+                  ACTUAL=$(wc -c < morph-wasm/pkg/morph_bg.wasm)
+                  LIMIT=$(( BASELINE + BASELINE / 10 ))
+                  echo "baseline=$BASELINE actual=$ACTUAL limit=$LIMIT (bytes)"
+                  if [ "$ACTUAL" -gt "$LIMIT" ]; then
+                      echo "::error::morph_bg.wasm grew >10% over the recorded baseline"
+                      exit 1
+                  fi

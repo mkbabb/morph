@@ -1,0 +1,28 @@
+[package]
+name = "morph-core"
+version = "0.2.0"
+edition = "2024"
+description = "Form alignment and landmark matching primitives built on the csp-solver constraint engine."
+license = "MIT"
+repository = "https://github.com/mkbabb/morph"
+
+[dependencies]
+# csp-solver is an ordinary crates.io dependency here (no path key): morph lives
+# in its own repo and consumes the published engine via a semver range. 0.2.x is
+# the kernel-wave release (Ordering::Mrv rename, SolveConfig::backjumping removal,
+# default-config changes) — see the repo README for the excision provenance.
+csp-solver = "0.2"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+approx = "0.5"
+criterion = { version = "0.5", features = ["html_reports"] }
+proptest = "1"
+
+[[bench]]
+name = "align"
+harness = false
+
+[[bench]]
+name = "primitives"
+harness = false

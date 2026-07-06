@@ -1,0 +1,20 @@
+[workspace]
+members = ["morph-core", "morph-wasm"]
+resolver = "2"
+
+# ── wasm size-release profile ────────────────────────────────────────────────
+# Workspace-root ONLY. Cargo reads `[profile.*]` solely from the workspace root;
+# member-level profile sections are ignored with a warning. The wasm cdylib build
+# can select it explicitly (`wasm-pack build --profile wasm-release`); the default
+# npm build path (`make wasm` → `wasm-pack build --target web --release`) uses the
+# `release` profile and applies its `-Oz` wasm-opt pass via morph-wasm's
+# `[package.metadata.wasm-pack.profile.release]` table.
+#
+# `opt-level="z"` is the size lever. Deliberately the ONLY one: NO
+# lto=fat / codegen-units=1 / strip — `strip=true` DELETES the wasm
+# `target_features` section and hard-breaks the `-Oz` wasm-opt pass.
+# `panic="abort"` is size-only for the cdylib (wasm is abort-only regardless).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+panic = "abort"

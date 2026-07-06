@@ -1,0 +1,9 @@
+# Rust build output
+/target
+**/target
+
+# wasm-pack build output (rebuilt on demand / in CI; published to npm, never tracked)
+**/pkg
+
+# macOS
+.DS_Store
