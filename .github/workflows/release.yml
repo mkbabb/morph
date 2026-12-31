@@ -9,12 +9,12 @@
 #
 # FLOW 1 — crates.io: publish morph-core (auth: CARGO_REGISTRY_TOKEN).
 # FLOW 2 — npm: wasm-pack build morph-wasm → publish @mkbabb/morph
-#          (auth: NPM_TOKEN). morph-wasm has `publish = false` — it never goes to
+#          (auth: npm trusted publishing, no token). morph-wasm has `publish = false` — it never goes to
 #          crates.io; it ships to npm via wasm-pack.
 #
-# DORMANT UNTIL SECRETS EXIST (spec R5, owner action): CARGO_REGISTRY_TOKEN and
-# NPM_TOKEN are repo secrets that must be provisioned on mkbabb/morph before the
-# first tag push. Until then this workflow fails at the publish step by design;
+# DORMANT UNTIL ITS SECRET EXISTS (spec R5, owner action): CARGO_REGISTRY_TOKEN is
+# a repo secret that must be provisioned on mkbabb/morph before the first tag
+# push. Until then the crates.io job fails at the publish step by design;
 # the 0.2.0 artifacts were published locally in the W12 window.
 
 name: release
@@ -50,6 +50,9 @@ jobs:
     npm:
         runs-on: ubuntu-latest
         timeout-minutes: 25
+        permissions:
+            contents: read
+            id-token: write # npm trusted publishing signs in with this; no token
         steps:
             - uses: actions/checkout@v4
             - name: Install Rust nightly toolchain
@@ -58,6 +61,8 @@ jobs:
               with:
                   node-version: 24
                   registry-url: "https://registry.npmjs.org"
+            - name: npm for trusted publishing (11.5.1 or later)
+              run: npm install -g npm@^11.5.1 && npm --version
             - name: Install wasm-pack
               run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
             - name: wasm-pack build (morph → @mkbabb/morph, --target web)
@@ -67,5 +72,3 @@ jobs:
             - name: publish @mkbabb/morph
               run: npm publish --access public
               working-directory: morph-wasm/pkg
-              env:
-                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
